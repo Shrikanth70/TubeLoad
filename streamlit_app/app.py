@@ -146,30 +146,47 @@ def format_views(views: int) -> str:
         return f"{views / 1_000_000:.1f}M"
     if views >= 1_000:
         return f"{views / 1_000:.1f}K"
-    return str(views)
+CLIENT_FALLBACKS = [
+    ['player_client=ios,android'],
+    ['player_client=mweb,android'],
+    ['player_client=android'],
+    ['player_client=web,mweb'],
+    ['player_client=tv_embedded']
+]
 
 def extract_video_info(url: str):
     headers = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36',
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
     }
     
-    ydl_opts = {
-        'skip_download': True,
-        'extract_flat': False,
-        'quiet': True,
-        'no_warnings': True,
-        'nocheckcertificate': True,
-        'http_headers': headers,
-        'referer': 'https://www.youtube.com/',
-        'extractor_args': {'youtube': ['client=ANDROID,IOS']},
-    }
-    
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-        info = ydl.extract_info(url, download=False)
-        return info
+    last_error = None
+    for client_args in CLIENT_FALLBACKS:
+        ydl_opts = {
+            'skip_download': True,
+            'extract_flat': False,
+            'quiet': True,
+            'no_warnings': True,
+            'nocheckcertificate': True,
+            'geo_bypass': True,
+            'http_headers': headers,
+            'referer': 'https://www.youtube.com/',
+            'extractor_args': {'youtube': client_args},
+        }
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                info = ydl.extract_info(url, download=False)
+                if info:
+                    return info
+        except Exception as e:
+            last_error = e
+            continue
+            
+    if last_error:
+        raise last_error
+    raise ValueError("Could not extract video metadata.")
 
-# Header Section
 st.markdown("""
 <div style="text-align: center; padding: 10px 0 25px 0;">
     <h1 class="gradient-header" style="font-size: 3rem; margin-bottom: 8px;">⚡ TubeFetch AI</h1>
@@ -323,10 +340,31 @@ with col_main:
                     ydl_dl_opts['format'] = 'bestvideo+bestaudio/best'
                 ydl_dl_opts['merge_output_format'] = 'mp4'
 
-            try:
-                with yt_dlp.YoutubeDL(ydl_dl_opts) as ydl:
-                    ydl.download([url_input])
-                
+            download_success = False
+            last_dl_error = None
+            
+            for client_args in CLIENT_FALLBACKS:
+                ydl_dl_opts['extractor_args'] = {'youtube': client_args}
+                ydl_dl_opts['geo_bypass'] = True
+                ydl_dl_opts['nocheckcertificate'] = True
+                ydl_dl_opts['http_headers'] = {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36',
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                    'Accept-Language': 'en-US,en;q=0.9',
+                }
+                try:
+                    with yt_dlp.YoutubeDL(ydl_dl_opts) as ydl:
+                        ydl.download([url_input])
+                    download_success = True
+                    break
+                except Exception as e:
+                    last_dl_error = e
+                    if "403" in str(e) or "Forbidden" in str(e):
+                        continue
+                    else:
+                        break
+            
+            if download_success:
                 # Find downloaded file
                 downloaded_files = os.listdir(temp_dir)
                 if downloaded_files:
@@ -337,8 +375,9 @@ with col_main:
                     status_text.markdown("✅ **Processing Complete!**")
                 else:
                     st.error("Downloaded file could not be found.")
-            except Exception as e:
-                st.error(f"Download failed: {str(e)}")
+            else:
+                st.error(f"Download failed: {str(last_dl_error)}")
+
 
         if st.session_state.downloaded_file:
             with st.container(border=True):
