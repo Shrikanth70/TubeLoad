@@ -197,8 +197,8 @@ st.markdown("""
 # Session State Initialization for metadata
 if "video_info" not in st.session_state:
     st.session_state.video_info = None
-if "downloaded_file" not in st.session_state:
-    st.session_state.downloaded_file = None
+if "downloaded_filepath" not in st.session_state:
+    st.session_state.downloaded_filepath = None
 if "downloaded_filename" not in st.session_state:
     st.session_state.downloaded_filename = None
 
@@ -222,7 +222,7 @@ with col_main:
             try:
                 info = extract_video_info(url_input)
                 st.session_state.video_info = info
-                st.session_state.downloaded_file = None
+                st.session_state.downloaded_filepath = None
                 st.session_state.downloaded_filename = None
                 st.success("Metadata loaded successfully!")
             except Exception as e:
@@ -369,8 +369,7 @@ with col_main:
                 downloaded_files = os.listdir(temp_dir)
                 if downloaded_files:
                     target_path = os.path.join(temp_dir, downloaded_files[0])
-                    with open(target_path, "rb") as f:
-                        st.session_state.downloaded_file = f.read()
+                    st.session_state.downloaded_filepath = target_path
                     st.session_state.downloaded_filename = downloaded_files[0]
                     status_text.markdown("✅ **Processing Complete!**")
                 else:
@@ -379,15 +378,17 @@ with col_main:
                 st.error(f"Download failed: {str(last_dl_error)}")
 
 
-        if st.session_state.downloaded_file:
+        if st.session_state.downloaded_filepath and os.path.exists(st.session_state.downloaded_filepath):
             with st.container(border=True):
                 st.success(f"🎉 Ready to save: **{st.session_state.downloaded_filename}**")
-                st.download_button(
-                    label=f"💾 Save {st.session_state.downloaded_filename} to Local Computer",
-                    data=st.session_state.downloaded_file,
-                    file_name=st.session_state.downloaded_filename,
-                    mime="application/octet-stream"
-                )
+                with open(st.session_state.downloaded_filepath, "rb") as f_stream:
+                    st.download_button(
+                        label=f"💾 Save {st.session_state.downloaded_filename} to Local Computer",
+                        data=f_stream,
+                        file_name=st.session_state.downloaded_filename,
+                        mime="video/mp4" if st.session_state.downloaded_filename.endswith(".mp4") else "audio/mpeg"
+                    )
+
 
 with col_side:
     with st.container(border=True):
