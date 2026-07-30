@@ -5,6 +5,13 @@ import time
 import streamlit as st
 import yt_dlp
 
+# Auto-install and add ffmpeg to PATH if missing from system
+try:
+    import static_ffmpeg
+    static_ffmpeg.add_paths()
+except Exception:
+    pass
+
 # Page configuration
 st.set_page_config(
     page_title="TubeFetch AI - Streamlit",
